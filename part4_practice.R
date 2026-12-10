@@ -70,15 +70,27 @@ bind_rows(
 t400 %>% select(MID, SICK_TY_CD, SICK_CD) %>% head(5)
 
 ## 12.5 넓게 펴기: pivot_wider() ----
-sick_wide <- t400 %>%
-  select(MID, SICK_TY_CD, SICK_CD) %>%
+sick_long <- t400 %>%
+  mutate(disease = case_when(
+    SICK_CD == "DX001" ~ "htn",
+    SICK_CD == "DX002" ~ "dm"
+  )) %>%
+  distinct(MID, disease) %>%
+  mutate(has = 1)
+
+nrow(sick_long)
+head(sick_long, 5)
+
+sick_wide <- sick_long %>%
   pivot_wider(
-    names_from   = SICK_TY_CD,
-    values_from  = SICK_CD,
-    names_prefix = "sick_"
+    names_from  = disease,
+    values_from = has,
+    values_fill = 0
   )
 
 sick_wide
+
+sick_wide %>% summarise(htn = sum(htn), dm = sum(dm))
 
 t200 %>%
   mutate(recu_month = month(ymd(RECU_FR_DD))) %>%
@@ -91,29 +103,19 @@ t200 %>%
   )
 
 ## 12.6 길게 접기: pivot_longer() ----
-sum300 <- t300 %>% group_by(MID) %>% summarise(sum300 = sum(AMT))
-sum530 <- t530 %>% group_by(MID) %>% summarise(sum530 = sum(AMT))
-
-cost_wide <- t200 %>%
-  select(MID) %>%
-  left_join(sum300, by = "MID") %>%
-  left_join(sum530, by = "MID") %>%
-  mutate(sum530 = replace_na(sum530, 0))
-
-head(cost_wide, 3)
-
-cost_long <- cost_wide %>%
+sick_long2 <- sick_wide %>%
   pivot_longer(
-    cols      = c(sum300, sum530),
-    names_to  = "cost_type",
-    values_to = "amount"
+    cols      = c(htn, dm),
+    names_to  = "disease",
+    values_to = "has"
   )
 
-head(cost_long, 6)
+nrow(sick_long2)
+head(sick_long2, 6)
 
-cost_long %>%
-  group_by(cost_type) %>%
-  summarise(total = sum(amount), mean = mean(amount))
+sick_long2 %>%
+  group_by(disease) %>%
+  summarise(n = sum(has), pct = round(mean(has) * 100, 1))
 
 
 # 13 논문 Table 1과 결과 저장 ========================================
@@ -162,7 +164,7 @@ write_excel_csv(table1_df, "outputs/table1_by_sex.csv")
 
 ## 13.6 분석 자료 저장하기 ----
 write_xlsx(
-  list(patient = pat, claim_cost = cost_wide, drug = drug_all),
+  list(patient = pat, claim_dx = sick_wide, drug = drug_all),
   path = "outputs/analysis_data.xlsx"
 )
 excel_sheets("outputs/analysis_data.xlsx")
